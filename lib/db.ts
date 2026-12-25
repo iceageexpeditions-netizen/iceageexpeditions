@@ -1,7 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg"
 import { Prisma, PrismaClient } from "@/app/generated/prisma/client"
 import { DomainError } from "@/lib/errors"
-import { postgresPoolOptions } from "@/lib/db-config"
+import { postgresPoolOptions, runtimeDatabaseUrl } from "@/lib/db-config"
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 
@@ -45,9 +45,9 @@ export function isUniqueConflict(error: unknown): boolean {
 }
 
 function createPrismaClient(): PrismaClient {
-  const connectionString = process.env.DATABASE_URL
+  const connectionString = runtimeDatabaseUrl()
   if (!connectionString) {
-    throw new Error("DATABASE_URL is not set")
+    throw new Error("Set DATABASE_URL or DATABASE_URL_POOLED")
   }
 
   const adapter = new PrismaPg(postgresPoolOptions(connectionString))

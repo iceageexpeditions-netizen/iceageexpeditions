@@ -10,7 +10,7 @@ PostgreSQL is the system of record. Prisma 7 is the only query layer. Read `.cla
 
 ## Current setup
 
-- Schema: `prisma/schema.prisma` (`provider = "postgresql"`). The URL lives in `prisma.config.ts` via `DATABASE_URL`. `prisma7.config.ts` re-exports that config.
+- Schema: `prisma/schema.prisma` (`provider = "postgresql"`). The URL lives in `prisma.config.ts` via `directDatabaseUrl()` in `lib/db-config.ts` (`POSTGRES_URL`). `prisma7.config.ts` re-exports that config.
 - Generator: `prisma-client` with `output = "../app/generated/prisma"`. Import from `@/app/generated/prisma/client`.
 - Runtime client: `lib/db.ts` uses `@prisma/adapter-pg` and one process-wide `PrismaClient`.
 - Domain models: Region, Expedition, ItineraryDay, CancellationPolicy, Departure, Booking, Traveler, MedicalDeclaration, Enquiry, StaffUser, AuditLog.

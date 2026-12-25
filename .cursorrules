@@ -7,7 +7,7 @@ You are building the booking and operations platform for Ice Age Expeditions: gu
 - Next.js 16 App Router (`app/`). Before writing Next.js code, read the matching guide in `node_modules/next/dist/docs/`. This release differs from older App Router training data. Heed deprecation notices.
 - React 19. TypeScript strict mode. Path alias `@/*` maps to the repo root.
 - Tailwind CSS v4, configured in CSS (`@import "tailwindcss"` and `@theme inline` in `app/globals.css`). Do not add a legacy `tailwind.config.js` unless the codebase already has one.
-- Prisma ORM 7 with the `prisma-client` generator. Schema: `prisma/schema.prisma`. CLI config: `prisma.config.ts` (`prisma7.config.ts` re-exports it). Generated client: `@/app/generated/prisma/client`. Runtime singleton: `lib/db.ts` with `@prisma/adapter-pg`. Database: PostgreSQL via `DATABASE_URL`. Seat and bike holds go through `lib/inventory.ts`.
+- Prisma ORM 7 with the `prisma-client` generator. Schema: `prisma/schema.prisma`. CLI config: `prisma.config.ts` (`prisma7.config.ts` re-exports it). Generated client: `@/app/generated/prisma/client`. Runtime singleton: `lib/db.ts` with `@prisma/adapter-pg`. Database: PostgreSQL via `DATABASE_URL_POOLED`, or `POSTGRES_URL` for migrations. Seat and bike holds go through `lib/inventory.ts`.
 - Before Prisma schema, migration, or client changes, read the project Prisma skills under `.claude/skills/` (`prisma-cli`, `prisma-client-api`, `prisma-database-setup` PostgreSQL, `prisma-upgrade-v7`).
 
 ## Product rules
@@ -23,7 +23,7 @@ You are building the booking and operations platform for Ice Age Expeditions: gu
 - Server Components by default. Add `"use client"` only for interaction, browser APIs, or local UI state.
 - Mutations that change bookings, departures, or payments go through Server Actions or Route Handlers that re-check capacity inside a transaction.
 - Colocate route files: `page.tsx`, `layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`.
-- Keep secret-bearing code on the server. `DATABASE_URL` and payment secrets never reach client bundles.
+- Keep secret-bearing code on the server. Database URLs and payment secrets never reach client bundles.
 
 ## TypeScript
 

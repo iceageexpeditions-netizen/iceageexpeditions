@@ -1,10 +1,22 @@
 import type { PoolConfig } from "pg"
 
 /**
- * Pool options for DATABASE_URL.
- * On Vercel each function instance owns a pool, so it stays small and DATABASE_URL should be the
- * provider's pooled endpoint (on Neon, the host containing `-pooler`).
+ * Pooled URL for the running app. Vercel's Prisma Postgres integration sets DATABASE_URL_POOLED;
+ * DATABASE_URL overrides it for any other server.
  */
+export function runtimeDatabaseUrl(): string | undefined {
+  return process.env.DATABASE_URL || process.env.DATABASE_URL_POOLED || undefined
+}
+
+/**
+ * Direct URL for migrations, which must not go through a pooler. The integration sets POSTGRES_URL.
+ * Falls back to the runtime URL for a plain Postgres server that has only one address.
+ */
+export function directDatabaseUrl(): string | undefined {
+  return process.env.DATABASE_URL_UNPOOLED || process.env.POSTGRES_URL || runtimeDatabaseUrl()
+}
+
+/** Each Vercel function instance owns a pool, so it stays small. */
 export function postgresPoolOptions(connectionString: string): PoolConfig {
   return {
     connectionString,
@@ -21,14 +33,14 @@ export function describeDatabaseFailure(error: unknown): { code: string; detail:
     return {
       code: "ENOTFOUND",
       detail,
-      summary: "The database host in DATABASE_URL does not resolve. Paste a fresh connection string, then restart the server.",
+      summary: "The database host in the connection string does not resolve. Paste a fresh connection string, then restart the server.",
     }
   }
   if (/P1000|P1010|28P01|28000|authentication failed/i.test(detail)) {
     return {
       code: "AUTH",
       detail,
-      summary: "The database rejected the username or password in DATABASE_URL.",
+      summary: "The database rejected the username or password in the connection string.",
     }
   }
   if (/P2021|P2022|42P01/i.test(detail)) {

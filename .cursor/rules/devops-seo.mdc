@@ -10,7 +10,7 @@ Ship a fast, indexable expedition site. The current app is still the create-next
 
 ## Environments
 
-- Local: `npm run dev`. PostgreSQL via `DATABASE_URL` in an uncommitted `.env`.
+- Local: `npm run dev`. PostgreSQL via `DATABASE_URL_POOLED` and `POSTGRES_URL` in an uncommitted `.env`.
 - Production builds: `npm run build` then `npm start`. Prisma client must be generated before build. Apply migrations with `prisma migrate deploy`, never `migrate dev`, on production.
 - Configure the host to bind as the platform requires. Do not commit machine-specific paths or secrets.
 

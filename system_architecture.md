@@ -171,7 +171,7 @@ Used when nothing is open: contact, preferred month, vehicle class, party size, 
 
 ## 8. Security boundaries
 
-- `DATABASE_URL` and provider secrets are server-only.
+- `DATABASE_URL_POOLED`, `POSTGRES_URL`, and provider secrets are server-only.
 - Public serializers whitelist fields. Medical notes, government ids, and payment secrets are not on that list.
 - Ops layout checks the session before children render.
 - Every booking read by id also checks the guest token or the staff role. Knowing a cuid is not authorization.

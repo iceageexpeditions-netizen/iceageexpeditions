@@ -10,7 +10,7 @@ This platform stores traveler identity, emergency contacts, medical self-declara
 
 ## Secrets and config
 
-- `DATABASE_URL`, payment keys, and webhook secrets stay in environment variables. Never commit them or print them in logs, errors, or client props.
+- `DATABASE_URL*`, `POSTGRES_URL`, payment keys, and webhook secrets stay in environment variables. Never commit them or print them in logs, errors, or client props.
 - Only `NEXT_PUBLIC_*` values may reach the browser, and those must be non-secret (site URL, public analytics id).
 
 ## Access

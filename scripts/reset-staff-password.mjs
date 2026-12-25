@@ -7,6 +7,7 @@
 import "dotenv/config"
 import { randomBytes } from "node:crypto"
 import pg from "pg"
+import { runtimeDatabaseUrl } from "../lib/db-config.ts"
 import { hashPassword, verifyPassword } from "../lib/passwords.ts"
 
 const email = process.argv[2]?.trim().toLowerCase() ?? ""
@@ -18,9 +19,9 @@ if (!email.includes("@") || password.length < 8) {
   process.exit(1)
 }
 
-const connectionString = process.env.DATABASE_URL
+const connectionString = runtimeDatabaseUrl()
 if (!connectionString) {
-  console.error("DATABASE_URL is not set")
+  console.error("Set DATABASE_URL or DATABASE_URL_POOLED")
   process.exit(1)
 }
 
