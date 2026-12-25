@@ -24,7 +24,7 @@ export default async function HeroSlidesPage() {
       <OpsHeading
         kicker="Content"
         title="Hero slides"
-        body="Add, edit, and reorder homepage slides. Pick a still from the media library; optionally add a muted looping video. Phones and slow connections fall back to the still."
+        body="Add, edit, and reorder homepage slides. Pick a still from the media library; optionally add a video link. YouTube videos loop muted on larger screens; phones and slow connections keep the still."
       />
       <HeroSlidesManager
         initialSlides={slides}

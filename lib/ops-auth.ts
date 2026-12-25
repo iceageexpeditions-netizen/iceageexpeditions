@@ -21,12 +21,19 @@ export function loginThrottled(email: string): boolean {
   const key = email.trim().toLowerCase()
   const now = Date.now()
   const row = attempts.get(key)
+  if (!row || row.resetAt < now) return false
+  return row.count >= MAX_ATTEMPTS
+}
+
+export function recordFailedLogin(email: string): void {
+  const key = email.trim().toLowerCase()
+  const now = Date.now()
+  const row = attempts.get(key)
   if (!row || row.resetAt < now) {
     attempts.set(key, { count: 1, resetAt: now + WINDOW_MS })
-    return false
+    return
   }
   row.count += 1
-  return row.count > MAX_ATTEMPTS
 }
 
 export function clearLoginThrottle(email: string): void {

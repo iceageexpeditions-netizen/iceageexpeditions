@@ -2,8 +2,9 @@
 
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { saveExpeditionWizard, uploadOpsImage } from "@/app/(ops)/ops/cms-actions"
+import { saveExpeditionWizard } from "@/app/(ops)/ops/cms-actions"
 import { formatInr } from "@/lib/format"
+import { uploadExpeditionImage } from "@/lib/media-upload"
 import { getSiteUrl, siteName } from "@/lib/site"
 import { parseDegrees, splitCoordinatePair } from "@/lib/route-geo"
 import {
@@ -1205,9 +1206,7 @@ function ImageField({
     setUploadError("")
     setUploading(true)
     try {
-      const body = new FormData()
-      body.set("file", file)
-      const result = await uploadOpsImage(body)
+      const result = await uploadExpeditionImage(file)
       if (!result.ok) {
         setUploadError(result.message)
         return

@@ -1,41 +1,15 @@
 "use client"
 
 import { useRef, useState, useTransition } from "react"
-import {
-  deleteMediaAction,
-  updateMediaAltAction,
-  updateMediaDurationAction,
-  uploadMediaAction,
-} from "@/app/(ops)/ops/cms-actions"
-import { IMAGE_MAX_BYTES, IMAGE_MAX_MB, VIDEO_MAX_BYTES, VIDEO_MAX_MB, formatBytes, formatDuration } from "@/lib/media-format"
+import { addVideoLinkAction, deleteMediaAction, updateMediaAltAction, type MediaUploadResult } from "@/app/(ops)/ops/cms-actions"
+import { MediaThumb } from "@/components/ops/media-thumb"
+import { VideoEmbed } from "@/components/video-embed"
+import { IMAGE_MAX_BYTES, IMAGE_MAX_MB, formatDuration, formatSource } from "@/lib/media-format"
+import { VIDEO_PROVIDER_LABEL, parseVideoLink } from "@/lib/video-link"
+import { uploadLibraryFile } from "@/lib/media-upload"
 import type { MediaAssetRow } from "@/lib/media-assets"
 
-const ACCEPTED = ".jpg,.jpeg,.png,.webp,.mp4,.webm"
-
-function VideoBadge() {
-  return (
-    <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-paper/90 px-2 py-0.5 text-xs font-semibold text-ink shadow-sm">
-      Video
-    </span>
-  )
-}
-
-function readVideoDuration(file: File): Promise<number | null> {
-  return new Promise((resolve) => {
-    const el = document.createElement("video")
-    el.preload = "metadata"
-    el.onloadedmetadata = () => {
-      const seconds = Number.isFinite(el.duration) ? Math.round(el.duration) : null
-      URL.revokeObjectURL(el.src)
-      resolve(seconds && seconds > 0 ? seconds : null)
-    }
-    el.onerror = () => {
-      URL.revokeObjectURL(el.src)
-      resolve(null)
-    }
-    el.src = URL.createObjectURL(file)
-  })
-}
+const ACCEPTED = ".jpg,.jpeg,.png,.webp"
 
 function AssetCard({
   asset,
@@ -55,10 +29,11 @@ function AssetCard({
   const [confirming, setConfirming] = useState(false)
   const [playing, setPlaying] = useState(false)
   const isVideo = asset.assetType === "VIDEO"
+  const video = isVideo ? parseVideoLink(asset.url) : null
   const durationLabel = formatDuration(asset.durationSeconds)
 
   function copyUrl() {
-    void navigator.clipboard.writeText(asset.url).then(() => {
+    void navigator.clipboard.writeText(video?.watchUrl ?? asset.url).then(() => {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     })
@@ -90,45 +65,20 @@ function AssetCard({
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_4px_16px_rgba(26,29,27,0.06)]">
-      <div className="relative aspect-[16/10] overflow-hidden bg-[#1a1d1b]">
-        {isVideo ? (
-          <>
-            <video
-              src={asset.url}
-              preload="metadata"
-              muted
-              playsInline
-              loop
-              autoPlay={playing}
-              controls={playing}
-              className="h-full w-full object-cover"
-              aria-label={asset.altText ?? asset.originalName}
-            />
-            {!playing ? (
-              <button
-                type="button"
-                onClick={() => setPlaying(true)}
-                className="absolute inset-0 flex items-center justify-center bg-[rgba(26,29,27,0.4)]"
-                aria-label={`Play ${asset.originalName}`}
-              >
-                <span className="grid h-12 w-12 place-items-center rounded-full bg-paper/90 shadow-md">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 translate-x-0.5 fill-ink">
-                    <polygon points="7,5 20,12 7,19" />
-                  </svg>
-                </span>
-              </button>
-            ) : null}
-            <VideoBadge />
-            {durationLabel ? (
-              <span className="absolute right-2 bottom-2 rounded bg-[rgba(26,29,27,0.8)] px-1.5 py-0.5 text-xs font-medium text-white">
-                {durationLabel}
-              </span>
-            ) : null}
-          </>
+      <div className="relative aspect-video overflow-hidden bg-[#1a1d1b]">
+        {playing ? (
+          <VideoEmbed url={asset.url} title={asset.altText ?? asset.originalName} autoplay />
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={asset.url} alt={asset.altText ?? asset.originalName} className="h-full w-full object-cover" loading="lazy" />
+          <MediaThumb
+            url={asset.url}
+            alt={asset.altText ?? asset.originalName}
+            assetType={asset.assetType}
+            durationSeconds={asset.durationSeconds}
+          />
         )}
+        {isVideo && !playing ? (
+          <button type="button" onClick={() => setPlaying(true)} className="absolute inset-0" aria-label={`Play ${asset.originalName}`} />
+        ) : null}
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
@@ -136,11 +86,12 @@ function AssetCard({
           {asset.originalName}
         </p>
         <p className="text-xs text-muted">
-          {asset.mimeType} · {formatBytes(asset.sizeBytes)}
+          {isVideo ? "" : `${asset.mimeType} · `}
+          {formatSource(asset)}
           {durationLabel ? ` · ${durationLabel}` : ""} · {asset.uploaderName}
         </p>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={copyUrl}
@@ -148,6 +99,16 @@ function AssetCard({
           >
             {copied ? "Copied!" : "Copy URL"}
           </button>
+          {video ? (
+            <a
+              href={video.watchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-medium text-ink hover:border-alpine hover:text-alpine"
+            >
+              Open
+            </a>
+          ) : null}
           {canWrite ? (
             <button
               type="button"
@@ -171,7 +132,7 @@ function AssetCard({
               maxLength={240}
               value={altDraft}
               onChange={(event) => setAltDraft(event.target.value)}
-              className="min-h-11 flex-1 rounded-md border border-line bg-paper px-3 text-sm text-ink"
+              className="min-h-11 min-w-0 flex-1 rounded-md border border-line bg-paper px-3 text-sm text-ink"
             />
             <button
               type="button"
@@ -192,6 +153,87 @@ function AssetCard({
   )
 }
 
+function VideoLinkForm({ onAdded }: { onAdded: (result: Extract<MediaUploadResult, { ok: true }>) => void }) {
+  const [link, setLink] = useState("")
+  const [title, setTitle] = useState("")
+  const [pending, start] = useTransition()
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const video = parseVideoLink(link)
+  const unrecognised = link.trim() !== "" && !video
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!video) return
+    setMsg(null)
+    start(async () => {
+      const result = await addVideoLinkAction(link, title).catch(() => ({ ok: false as const, message: "The video could not be added. Try again." }))
+      if (!result.ok) {
+        setMsg({ ok: false, text: result.message })
+        return
+      }
+      onAdded(result)
+      setLink("")
+      setTitle("")
+      setMsg({ ok: true, text: result.notice ?? `Added: ${result.originalName}` })
+    })
+  }
+
+  return (
+    <form onSubmit={submit} className="rounded-2xl border border-line bg-paper p-6 shadow-[0_4px_16px_rgba(26,29,27,0.06)]">
+      <h2 className="font-display text-xl font-bold tracking-tight text-ink">Add a video link</h2>
+      <p className="mt-1 text-sm text-muted">
+        Paste a YouTube or Google Drive link. Drive files must be shared with “Anyone with the link”.
+      </p>
+      <label htmlFor="video-link" className="mt-4 block text-sm font-semibold text-ink">
+        Video link
+      </label>
+      <input
+        id="video-link"
+        type="text"
+        inputMode="url"
+        autoComplete="off"
+        maxLength={2000}
+        value={link}
+        onChange={(event) => setLink(event.target.value)}
+        placeholder="https://youtu.be/…"
+        aria-invalid={unrecognised}
+        aria-describedby="video-link-status"
+        className="mt-1 min-h-11 w-full rounded-md border border-line bg-paper px-3 text-base text-ink"
+      />
+      <p id="video-link-status" className={`mt-1 text-xs ${unrecognised ? "text-danger" : "text-muted"}`}>
+        {unrecognised
+          ? "That is not a link to a single YouTube or Google Drive video."
+          : video
+            ? `${VIDEO_PROVIDER_LABEL[video.provider]} video found.`
+            : "Works with youtu.be, watch, Shorts, and Drive file links."}
+      </p>
+      <label htmlFor="video-title" className="mt-3 block text-sm font-semibold text-ink">
+        Title <span className="font-normal text-muted">(optional; filled in from the video)</span>
+      </label>
+      <input
+        id="video-title"
+        type="text"
+        maxLength={255}
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        className="mt-1 min-h-11 w-full rounded-md border border-line bg-paper px-3 text-base text-ink"
+      />
+      <button
+        type="submit"
+        disabled={!video || pending}
+        className="mt-4 inline-flex min-h-11 items-center rounded-md bg-alpine px-4 text-base font-medium text-white hover:bg-alpine-deep disabled:opacity-50"
+      >
+        {pending ? "Checking…" : "Add video"}
+      </button>
+      {msg ? (
+        <p role="status" className={`mt-3 text-sm ${msg.ok ? "text-alpine-deep" : "text-danger"}`}>
+          {msg.text}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
 type FilterType = "all" | "IMAGE" | "VIDEO"
 
 export function MediaManager({ initialAssets, canWrite }: { initialAssets: MediaAssetRow[]; canWrite: boolean }) {
@@ -200,60 +242,58 @@ export function MediaManager({ initialAssets, canWrite }: { initialAssets: Media
   const [uploadPending, startUpload] = useTransition()
   const [uploadMsg, setUploadMsg] = useState("")
   const [uploadOk, setUploadOk] = useState(false)
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const filtered = filter === "all" ? assets : assets.filter((asset) => asset.assetType === filter)
   const imageCount = assets.filter((asset) => asset.assetType === "IMAGE").length
   const videoCount = assets.filter((asset) => asset.assetType === "VIDEO").length
 
+  function onAdded(result: Extract<MediaUploadResult, { ok: true }>) {
+    const { id, assetType, filename, originalName, url, mimeType, sizeBytes, durationSeconds } = result
+    setAssets((current) => [
+      {
+        id,
+        assetType,
+        filename,
+        originalName,
+        url,
+        mimeType,
+        sizeBytes,
+        durationSeconds,
+        altText: null,
+        uploadedByStaffId: "",
+        uploaderName: "You",
+        createdAt: new Date(),
+      },
+      ...current,
+    ])
+  }
+
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     if (!file) return
-    const isVideo = file.type.startsWith("video/") || /\.(mp4|webm|m4v)$/i.test(file.name)
-    if (isVideo && file.size > VIDEO_MAX_BYTES) {
+    if (file.type.startsWith("video/") || file.size > IMAGE_MAX_BYTES) {
       setUploadOk(false)
-      setUploadMsg(`Videos must be under ${VIDEO_MAX_MB} MB. Compress before upload.`)
+      setUploadMsg(
+        file.type.startsWith("video/")
+          ? "Video files are not uploaded here. Add the video as a YouTube or Google Drive link."
+          : `Images must be under ${IMAGE_MAX_MB} MB.`,
+      )
       if (inputRef.current) inputRef.current.value = ""
       return
     }
-    if (!isVideo && file.size > IMAGE_MAX_BYTES) {
-      setUploadOk(false)
-      setUploadMsg(`Images must be under ${IMAGE_MAX_MB} MB.`)
-      if (inputRef.current) inputRef.current.value = ""
-      return
-    }
-    const form = new FormData()
-    form.set("file", file)
     setUploadMsg("")
     startUpload(async () => {
-      const result = await uploadMediaAction(form)
+      const result = await uploadLibraryFile(file, setUploadPercent).catch(() => ({
+        ok: false as const,
+        message: "The upload did not finish. Check your connection and try again.",
+      }))
+      setUploadPercent(null)
       if (result.ok) {
-        let durationSeconds = result.durationSeconds
-        if (result.assetType === "VIDEO" && durationSeconds == null) {
-          durationSeconds = await readVideoDuration(file)
-          if (durationSeconds) {
-            await updateMediaDurationAction(result.id, durationSeconds)
-          }
-        }
         setUploadOk(true)
         setUploadMsg(`Uploaded: ${result.originalName}`)
-        setAssets((current) => [
-          {
-            id: result.id,
-            assetType: result.assetType,
-            filename: result.filename,
-            originalName: result.originalName,
-            url: result.url,
-            mimeType: result.mimeType,
-            sizeBytes: result.sizeBytes,
-            durationSeconds,
-            altText: null,
-            uploadedByStaffId: "",
-            uploaderName: "You",
-            createdAt: new Date(),
-          },
-          ...current,
-        ])
+        onAdded(result)
       } else {
         setUploadOk(false)
         setUploadMsg(result.message)
@@ -271,25 +311,27 @@ export function MediaManager({ initialAssets, canWrite }: { initialAssets: Media
   return (
     <div className="mt-8 space-y-8">
       {canWrite ? (
-        <div className="rounded-2xl border border-line bg-paper p-6 shadow-[0_4px_16px_rgba(26,29,27,0.06)]">
-          <h2 className="font-display text-xl font-bold tracking-tight text-ink">Upload media</h2>
-          <p className="mt-1 text-sm text-muted">
-            Images (JPEG, PNG, WebP · up to {IMAGE_MAX_MB} MB) or expedition videos (MP4, WebM · up to {VIDEO_MAX_MB} MB).
-            Hero slides and the public gallery pick from this library — do not re-upload the same file.
-          </p>
-          <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-line px-6 py-10 text-center hover:border-alpine">
-            <span className="text-base font-medium text-ink">{uploadPending ? "Uploading…" : "Click to choose a file"}</span>
-            <span className="text-sm text-muted">JPEG · PNG · WebP · MP4 · WebM</span>
-            <input
-              ref={inputRef}
-              type="file"
-              accept={ACCEPTED}
-              className="sr-only"
-              disabled={uploadPending}
-              onChange={handleFileChange}
-            />
-          </label>
-          {uploadMsg ? <p className={`mt-3 text-sm ${uploadOk ? "text-alpine-deep" : "text-danger"}`}>{uploadMsg}</p> : null}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="rounded-2xl border border-line bg-paper p-6 shadow-[0_4px_16px_rgba(26,29,27,0.06)]">
+            <h2 className="font-display text-xl font-bold tracking-tight text-ink">Upload photos</h2>
+            <p className="mt-1 text-sm text-muted">
+              JPEG, PNG, or WebP, up to {IMAGE_MAX_MB} MB. Hero slides and the gallery pick from this library, so upload each photo once.
+            </p>
+            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-line px-6 py-10 text-center hover:border-alpine">
+              <span className="text-base font-medium text-ink">{uploadPending ? `Uploading…${uploadPercent === null ? "" : ` ${uploadPercent}%`}` : "Click to choose a photo"}</span>
+              <span className="text-sm text-muted">JPEG · PNG · WebP</span>
+              <input
+                ref={inputRef}
+                type="file"
+                accept={ACCEPTED}
+                className="sr-only"
+                disabled={uploadPending}
+                onChange={handleFileChange}
+              />
+            </label>
+            {uploadMsg ? <p className={`mt-3 text-sm ${uploadOk ? "text-alpine-deep" : "text-danger"}`}>{uploadMsg}</p> : null}
+          </div>
+          <VideoLinkForm onAdded={onAdded} />
         </div>
       ) : null}
 

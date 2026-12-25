@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useMemo, useState } from "react"
-import { formatBytes, formatDuration } from "@/lib/media-format"
+import { formatSource, formatDuration } from "@/lib/media-format"
 import type { MediaAssetRow } from "@/lib/media-assets"
 import { MediaThumb } from "@/components/ops/media-thumb"
 
@@ -103,7 +103,7 @@ export function MediaPickerModal({
 
         <div className="flex-1 overflow-y-auto p-6">
           {visible.length === 0 ? (
-            <p className="text-sm text-muted">No matching assets. Upload files in the media library first.</p>
+            <p className="text-sm text-muted">No matching assets. Add photos or video links in the media library first.</p>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
               {visible.map((asset) => {
@@ -140,7 +140,7 @@ export function MediaPickerModal({
                     ) : null}
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[rgba(26,29,27,0.75)] p-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                       <p className="truncate text-xs text-white">{asset.originalName}</p>
-                      <p className="text-xs text-white/80">{formatBytes(asset.sizeBytes)}</p>
+                      <p className="text-xs text-white/80">{formatSource(asset)}</p>
                     </div>
                   </button>
                 )

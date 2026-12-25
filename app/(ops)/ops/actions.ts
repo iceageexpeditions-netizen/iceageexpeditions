@@ -1,7 +1,8 @@
 "use server"
 
 import { redirect } from "next/navigation"
-import { authenticateStaff, clearLoginThrottle, clearOpsCookie, loginThrottled, writeOpsCookie } from "@/lib/ops-auth"
+import { authenticateStaff, clearLoginThrottle, clearOpsCookie, loginThrottled, recordFailedLogin, writeOpsCookie } from "@/lib/ops-auth"
+import { describeDatabaseFailure } from "@/lib/db-config"
 
 export type OpsLoginState = { message: string }
 
@@ -13,12 +14,17 @@ export async function signInOps(_previous: OpsLoginState, formData: FormData): P
   try {
     const result = await authenticateStaff(email, password)
     if (result === "unconfigured") return { message: "Staff sign-in is not configured on this server yet." }
-    if (result === "invalid") return { message: "Those credentials were not accepted." }
+    if (result === "invalid") {
+      recordFailedLogin(email)
+      return { message: "Those credentials were not accepted." }
+    }
     const saved = await writeOpsCookie(result.id)
     if (!saved) return { message: "Staff sign-in is not configured on this server yet." }
     clearLoginThrottle(email)
-  } catch {
-    return { message: "The desk could not be reached. Try again in a moment." }
+  } catch (error) {
+    const failure = describeDatabaseFailure(error)
+    console.error("[ops-login]", failure.code, failure.detail)
+    return { message: failure.summary }
   }
 
   redirect("/ops")

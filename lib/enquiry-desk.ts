@@ -156,8 +156,8 @@ function whereFor(filters: EnquiryFilters): Prisma.EnquiryWhereInput {
   const q = filters.q.trim()
   if (q) {
     const or: Prisma.EnquiryWhereInput[] = [
-      { name: { contains: q } },
-      { email: { contains: q } },
+      { name: { contains: q, mode: "insensitive" } },
+      { email: { contains: q, mode: "insensitive" } },
       { phone: { contains: q } },
     ]
     const digits = q.replace(/\D/g, "")

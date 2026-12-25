@@ -154,7 +154,7 @@ function searchWhere(q: string): Prisma.BlogPostWhereInput[] {
     .filter((term) => term.length > 0)
     .slice(0, 5)
     .map((term) => ({
-      OR: [{ title: { contains: term } }, { excerpt: { contains: term } }, { body: { contains: term } }],
+      OR: [{ title: { contains: term, mode: "insensitive" } }, { excerpt: { contains: term, mode: "insensitive" } }, { body: { contains: term, mode: "insensitive" } }],
     }))
 }
 

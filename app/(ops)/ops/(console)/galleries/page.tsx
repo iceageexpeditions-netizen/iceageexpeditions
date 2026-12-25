@@ -33,7 +33,7 @@ export default async function GalleriesPage() {
       <OpsHeading
         kicker="Content"
         title="Gallery"
-        body="Add, caption, and reorder expedition images and videos. Active items appear on the public gallery page. Pick from the media library — upload new assets there first."
+        body="Add, caption, and reorder expedition images and videos. Active items appear on the public gallery page. Pick from the media library — add new photos and video links there first."
       />
       <GalleryManager
         initialItems={items}

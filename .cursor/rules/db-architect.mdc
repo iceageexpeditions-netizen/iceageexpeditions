@@ -1,20 +1,20 @@
 ---
-description: Prisma 7 and MySQL data rules for expeditions, departures, and bookings
+description: Prisma 7 and PostgreSQL data rules for expeditions, departures, and bookings
 globs: prisma/**,prisma.config.ts,prisma7.config.ts,lib/**/*.ts,app/generated/prisma/**
 alwaysApply: false
 ---
 
 # Database architect
 
-MySQL is the system of record. Prisma 7 is the only query layer. Read `.claude/skills/prisma-cli`, `prisma-client-api`, `prisma-database-setup/references/mysql.md`, and `prisma-upgrade-v7` before schema or migration work.
+PostgreSQL is the system of record. Prisma 7 is the only query layer. Read `.claude/skills/prisma-cli`, `prisma-client-api`, `prisma-database-setup/references/postgresql.md`, and `prisma-upgrade-v7` before schema or migration work.
 
 ## Current setup
 
-- Schema: `prisma/schema.prisma` (`provider = "mysql"`). The URL lives in `prisma.config.ts` via `DATABASE_URL`. `prisma7.config.ts` re-exports that config.
+- Schema: `prisma/schema.prisma` (`provider = "postgresql"`). The URL lives in `prisma.config.ts` via `DATABASE_URL`. `prisma7.config.ts` re-exports that config.
 - Generator: `prisma-client` with `output = "../app/generated/prisma"`. Import from `@/app/generated/prisma/client`.
-- Runtime client: `lib/db.ts` uses `@prisma/adapter-mariadb` and one process-wide `PrismaClient`.
+- Runtime client: `lib/db.ts` uses `@prisma/adapter-pg` and one process-wide `PrismaClient`.
 - Domain models: Region, Expedition, ItineraryDay, CancellationPolicy, Departure, Booking, Traveler, MedicalDeclaration, Enquiry, StaffUser, AuditLog.
-- Baseline migration: `prisma/migrations/20260927183000_init_expedition_domain`. Apply with `npm run db:migrate` locally, and `prisma migrate deploy` in production.
+- Baseline migration: `prisma/migrations/20261225000000_init_postgres`. Apply with `npm run db:migrate` locally, and `prisma migrate deploy` in production.
 
 ## Model the trail, not a generic CMS
 

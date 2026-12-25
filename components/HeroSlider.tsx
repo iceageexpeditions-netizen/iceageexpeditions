@@ -1,6 +1,9 @@
 "use client"
 
 import { ExpeditionImage } from "@/components/expedition-image"
+import { Lightbox } from "@/components/lightbox"
+import { VideoEmbed } from "@/components/video-embed"
+import { backgroundPlayerUrl, parseVideoLink } from "@/lib/video-link"
 import Link from "next/link"
 import {
   useCallback,
@@ -68,7 +71,7 @@ export type HeroSlide = {
   exploreLabel?: string
   /** Optional override for the secondary button label. Defaults to "View departures". */
   departuresLabel?: string
-  /** Optional background video URL. When set, renders a muted autoplay loop; image is used as poster. */
+  /** Optional YouTube or Drive embed URL. YouTube loops muted behind the slide; both open in a player on request. */
   videoUrl?: string
 }
 
@@ -86,7 +89,7 @@ export function HeroSlider({ slides, search, intervalMs = 7000 }: HeroSliderProp
   const [pausedFocus, setPausedFocus] = useState(false)
   const reduceMotion = useSyncExternalStore(subscribeReducedMotion, reducedMotionSnapshot, () => false)
   const allowVideo = useSyncExternalStore(subscribeVideoConditions, videoAllowedSnapshot, () => false)
-  const [failedVideoIds, setFailedVideoIds] = useState<ReadonlySet<string>>(new Set())
+  const [watching, setWatching] = useState<HeroSlide | null>(null)
   const [announcement, setAnnouncement] = useState("")
 
   const count = slides.length
@@ -106,10 +109,10 @@ export function HeroSlider({ slides, search, intervalMs = 7000 }: HeroSliderProp
   )
 
   useEffect(() => {
-    if (pausedHover || pausedFocus || reduceMotion || count < 2) return
+    if (watching || pausedHover || pausedFocus || reduceMotion || count < 2) return
     const timer = window.setInterval(() => go(1, false), intervalMs)
     return () => window.clearInterval(timer)
-  }, [count, go, intervalMs, pausedFocus, pausedHover, reduceMotion])
+  }, [count, go, intervalMs, pausedFocus, pausedHover, reduceMotion, watching])
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return
@@ -132,46 +135,35 @@ export function HeroSlider({ slides, search, intervalMs = 7000 }: HeroSliderProp
 
   if (!slide) return null
 
+  const slideVideo = slide.videoUrl ? parseVideoLink(slide.videoUrl) : null
+  const background = slideVideo && allowVideo && !watching ? backgroundPlayerUrl(slideVideo) : null
+
   return (
-    <section
-      aria-roledescription="carousel"
-      aria-labelledby={labelId}
-      className="relative overflow-hidden bg-canvas text-ink"
-      onMouseEnter={() => setPausedHover(true)}
-      onMouseLeave={() => setPausedHover(false)}
-      onFocusCapture={() => setPausedFocus(true)}
-      onBlurCapture={onBlur}
-      onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => {
-        drag.current.active = false
-      }}
-    >
-      <div className="relative h-[58vh] min-h-[22rem] overflow-hidden bg-canvas">
-        {slides.map((item, itemIndex) => {
-          const active = itemIndex === safeIndex
-          const hasVideo = Boolean(item.videoUrl) && allowVideo && !failedVideoIds.has(item.id)
-          return (
-            <div
-              key={item.id}
-              className={`absolute inset-0 motion-safe:transition-opacity motion-safe:duration-700 ${active ? "opacity-100" : "opacity-0"}`}
-              aria-hidden={active ? undefined : true}
-              inert={active ? undefined : true}
-            >
-              {hasVideo && active ? (
-                <video
-                  aria-hidden="true"
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  poster={item.image}
-                  className="h-full w-full object-cover"
-                  onError={() => setFailedVideoIds((current) => new Set([...current, item.id]))}
-                >
-                  <source src={item.videoUrl} />
-                </video>
-              ) : (
+    <>
+      <section
+        aria-roledescription="carousel"
+        aria-labelledby={labelId}
+        className="relative overflow-hidden bg-canvas text-ink"
+        onMouseEnter={() => setPausedHover(true)}
+        onMouseLeave={() => setPausedHover(false)}
+        onFocusCapture={() => setPausedFocus(true)}
+        onBlurCapture={onBlur}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          drag.current.active = false
+        }}
+      >
+        <div className="relative h-[58vh] min-h-[22rem] overflow-hidden bg-canvas">
+          {slides.map((item, itemIndex) => {
+            const active = itemIndex === safeIndex
+            return (
+              <div
+                key={item.id}
+                className={`absolute inset-0 motion-safe:transition-opacity motion-safe:duration-700 ${active ? "opacity-100" : "opacity-0"}`}
+                aria-hidden={active ? undefined : true}
+                inert={active ? undefined : true}
+              >
                 <ExpeditionImage
                   src={item.image}
                   alt={item.alt}
@@ -180,99 +172,136 @@ export function HeroSlider({ slides, search, intervalMs = 7000 }: HeroSliderProp
                   sizes="100vw"
                   className="object-cover"
                 />
-              )}
-            </div>
-          )
-        })}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-canvas to-transparent" />
-        <button
-          type="button"
-          aria-label="Previous slide"
-          onClick={() => go(-1, true)}
-          className="absolute top-1/2 left-6 z-20 hidden h-14 w-14 -translate-y-1/2 place-items-center rounded-full border border-line bg-paper text-ink shadow-md hover:border-alpine hover:text-alpine md:grid"
-        >
-          <Chevron direction="left" />
-        </button>
-        <button
-          type="button"
-          aria-label="Next slide"
-          onClick={() => go(1, true)}
-          className="absolute top-1/2 right-6 z-20 hidden h-14 w-14 -translate-y-1/2 place-items-center rounded-full border border-line bg-paper text-ink shadow-md hover:border-alpine hover:text-alpine md:grid"
-        >
-          <Chevron direction="right" />
-        </button>
-      </div>
-
-      <p className="sr-only" aria-live="polite">
-        {announcement}
-      </p>
-
-      <div className="relative z-10 mx-auto -mt-20 w-full max-w-7xl px-4 pb-8 sm:px-6 sm:pb-12">
-        <div className="rounded-3xl border border-line bg-paper px-6 py-8 shadow-[0_18px_50px_rgba(26,29,27,0.08)] sm:px-10 sm:py-12">
-          <p className="text-sm font-semibold tracking-wide text-alpine uppercase">The Era of Trails</p>
-          <p className="mt-4 text-base font-semibold tracking-[0.12em] text-muted uppercase">{slide.kicker}</p>
-          <h1 id={labelId} className="mt-3 max-w-4xl font-display text-4xl leading-tight font-bold tracking-tight text-ink sm:text-5xl">
-            {slide.title}
-          </h1>
-          <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted">{slide.body}</p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href={slide.exploreHref}
-              className="inline-flex min-h-11 items-center justify-center rounded-md bg-alpine px-5 text-base font-medium text-white hover:bg-alpine-deep"
-            >
-              {slide.exploreLabel ?? "Explore expedition"}
-            </Link>
-            {slide.departuresHref ? (
-              <Link
-                href={slide.departuresHref}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-paper px-5 text-base font-medium text-ink hover:border-alpine hover:text-alpine"
-              >
-                {slide.departuresLabel ?? "View departures"}
-              </Link>
-            ) : null}
-          </div>
-
-          <div className="mt-8 flex items-center gap-1" role="group" aria-label="Hero slides">
-            <button
-              type="button"
-              aria-label="Previous slide"
-              onClick={() => go(-1, true)}
-              className="grid h-12 w-12 place-items-center rounded-full border border-line bg-paper text-ink md:hidden"
-            >
-              <Chevron direction="left" />
-            </button>
-            {slides.map((item, itemIndex) => {
-              const active = itemIndex === safeIndex
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={`Show ${item.title}`}
-                  aria-current={active ? "true" : undefined}
-                  onClick={() => {
-                    setIndex(itemIndex)
-                    setAnnouncement(item.title)
-                  }}
-                  className="grid h-12 w-12 place-items-center"
-                >
-                  <span className={`block h-3 rounded-full ${active ? "w-10 bg-alpine" : "w-3 bg-line"}`} />
-                </button>
-              )
-            })}
-            <button
-              type="button"
-              aria-label="Next slide"
-              onClick={() => go(1, true)}
-              className="grid h-12 w-12 place-items-center rounded-full border border-line bg-paper text-ink md:hidden"
-            >
-              <Chevron direction="right" />
-            </button>
-          </div>
-
-          {search ? <div className="mt-8 max-w-5xl">{search}</div> : null}
+                {active && background ? <BackgroundVideo key={background} src={background} /> : null}
+              </div>
+            )
+          })}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-canvas to-transparent" />
+          <button
+            type="button"
+            aria-label="Previous slide"
+            onClick={() => go(-1, true)}
+            className="absolute top-1/2 left-6 z-20 hidden h-14 w-14 -translate-y-1/2 place-items-center rounded-full border border-line bg-paper text-ink shadow-md hover:border-alpine hover:text-alpine md:grid"
+          >
+            <Chevron direction="left" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next slide"
+            onClick={() => go(1, true)}
+            className="absolute top-1/2 right-6 z-20 hidden h-14 w-14 -translate-y-1/2 place-items-center rounded-full border border-line bg-paper text-ink shadow-md hover:border-alpine hover:text-alpine md:grid"
+          >
+            <Chevron direction="right" />
+          </button>
         </div>
-      </div>
-    </section>
+
+        <p className="sr-only" aria-live="polite">
+          {announcement}
+        </p>
+
+        <div className="relative z-10 mx-auto -mt-20 w-full max-w-7xl px-4 pb-8 sm:px-6 sm:pb-12">
+          <div className="rounded-3xl border border-line bg-paper px-6 py-8 shadow-[0_18px_50px_rgba(26,29,27,0.08)] sm:px-10 sm:py-12">
+            <p className="text-sm font-semibold tracking-wide text-alpine uppercase">The Era of Trails</p>
+            <p className="mt-4 text-base font-semibold tracking-[0.12em] text-muted uppercase">{slide.kicker}</p>
+            <h1 id={labelId} className="mt-3 max-w-4xl font-display text-4xl leading-tight font-bold tracking-tight text-ink sm:text-5xl">
+              {slide.title}
+            </h1>
+            <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted">{slide.body}</p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link
+                href={slide.exploreHref}
+                className="inline-flex min-h-11 items-center justify-center rounded-md bg-alpine px-5 text-base font-medium text-white hover:bg-alpine-deep"
+              >
+                {slide.exploreLabel ?? "Explore expedition"}
+              </Link>
+              {slide.departuresHref ? (
+                <Link
+                  href={slide.departuresHref}
+                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-paper px-5 text-base font-medium text-ink hover:border-alpine hover:text-alpine"
+                >
+                  {slide.departuresLabel ?? "View departures"}
+                </Link>
+              ) : null}
+              {slideVideo ? (
+                <button
+                  type="button"
+                  onClick={() => setWatching(slide)}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-paper px-5 text-base font-medium text-ink hover:border-alpine hover:text-alpine"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-current">
+                    <polygon points="7,5 20,12 7,19" />
+                  </svg>
+                  Watch video
+                </button>
+              ) : null}
+            </div>
+
+            <div className="mt-8 flex items-center gap-1" role="group" aria-label="Hero slides">
+              <button
+                type="button"
+                aria-label="Previous slide"
+                onClick={() => go(-1, true)}
+                className="grid h-12 w-12 place-items-center rounded-full border border-line bg-paper text-ink md:hidden"
+              >
+                <Chevron direction="left" />
+              </button>
+              {slides.map((item, itemIndex) => {
+                const active = itemIndex === safeIndex
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={`Show ${item.title}`}
+                    aria-current={active ? "true" : undefined}
+                    onClick={() => {
+                      setIndex(itemIndex)
+                      setAnnouncement(item.title)
+                    }}
+                    className="grid h-12 w-12 place-items-center"
+                  >
+                    <span className={`block h-3 rounded-full ${active ? "w-10 bg-alpine" : "w-3 bg-line"}`} />
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                aria-label="Next slide"
+                onClick={() => go(1, true)}
+                className="grid h-12 w-12 place-items-center rounded-full border border-line bg-paper text-ink md:hidden"
+              >
+                <Chevron direction="right" />
+              </button>
+            </div>
+
+            {search ? <div className="mt-8 max-w-5xl">{search}</div> : null}
+          </div>
+        </div>
+      </section>
+      {watching?.videoUrl ? (
+        <Lightbox label={`Video: ${watching.title}`} onClose={() => setWatching(null)}>
+          <VideoEmbed url={watching.videoUrl} title={watching.title} autoplay className="rounded-xl shadow-2xl" />
+        </Lightbox>
+      ) : null}
+    </>
+  )
+}
+
+/** Decorative YouTube loop, sized to cover the slide. The still underneath shows until the player has loaded. */
+function BackgroundVideo({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden [container-type:size]">
+      <iframe
+        src={src}
+        title="Background video"
+        tabIndex={-1}
+        loading="lazy"
+        allow="autoplay; encrypted-media"
+        referrerPolicy="strict-origin-when-cross-origin"
+        onLoad={() => setLoaded(true)}
+        className={`absolute top-1/2 left-1/2 aspect-video h-auto w-[max(100cqw,177.78cqh)] max-w-none -translate-x-1/2 -translate-y-1/2 border-0 transition-opacity duration-700 ${loaded ? "opacity-100" : "opacity-0"}`}
+      />
+    </div>
   )
 }
 

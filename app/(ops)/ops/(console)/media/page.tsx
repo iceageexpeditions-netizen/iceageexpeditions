@@ -16,7 +16,7 @@ export default async function MediaPage() {
       <OpsHeading
         kicker="Content"
         title="Media library"
-        body="Images (JPEG, PNG, WebP) and expedition videos (MP4, WebM) uploaded here are the single source for hero slides and the public gallery. Pick from this library — do not re-upload the same file."
+        body="Photos and video links added here are the single source for hero slides and the public gallery. Videos stay on YouTube or Google Drive."
       />
       {assets === "offline" ? (
         <OpsOffline />

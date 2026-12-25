@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
+import { Lightbox } from "@/components/lightbox"
+import { VideoEmbed, VideoThumbnail } from "@/components/video-embed"
 import type { PublicGalleryItem } from "@/lib/galleries"
 import { formatDuration } from "@/lib/media-format"
 
@@ -11,67 +13,6 @@ function PlayBadge() {
         <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6 translate-x-0.5 fill-ink">
           <polygon points="7,5 20,12 7,19" />
         </svg>
-      </div>
-    </div>
-  )
-}
-
-function Lightbox({ item, onClose }: { item: PublicGalleryItem; onClose: () => void }) {
-  const closeRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    closeRef.current?.focus()
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose()
-    }
-    window.addEventListener("keydown", handleKey)
-    const previous = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    return () => {
-      window.removeEventListener("keydown", handleKey)
-      document.body.style.overflow = previous
-    }
-  }, [onClose])
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={item.assetType === "VIDEO" ? "Video player" : "Image preview"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(26,29,27,0.92)] p-4"
-      onClick={onClose}
-    >
-      <button
-        ref={closeRef}
-        type="button"
-        aria-label="Close"
-        onClick={onClose}
-        className="absolute top-4 right-4 grid h-12 w-12 place-items-center rounded-full bg-paper/20 text-white hover:bg-paper/40 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 fill-none stroke-current stroke-2">
-          <path d="M18 6 6 18M6 6l12 12" />
-        </svg>
-      </button>
-
-      <div className="flex w-full max-w-5xl max-h-[92vh] flex-col items-center gap-4" onClick={(event) => event.stopPropagation()}>
-        {item.assetType === "IMAGE" ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={item.mediaUrl}
-            alt={item.altText ?? item.caption ?? "Expedition gallery image"}
-            className="max-h-[80vh] w-auto rounded-xl object-contain shadow-2xl"
-          />
-        ) : (
-          <video
-            src={item.mediaUrl}
-            controls
-            autoPlay
-            className="max-h-[80vh] w-full rounded-xl shadow-2xl"
-            aria-label={item.altText ?? item.caption ?? "Expedition video"}
-          />
-        )}
-
-        {item.caption ? <p className="max-w-2xl text-center text-sm text-white/80">{item.caption}</p> : null}
       </div>
     </div>
   )
@@ -144,7 +85,7 @@ export function GalleryGrid({ items }: { items: PublicGalleryItem[] }) {
               >
                 {isVideo ? (
                   <>
-                    <video src={item.mediaUrl} preload="metadata" muted playsInline className="h-full w-full object-cover" />
+                    <VideoThumbnail url={item.mediaUrl} alt="" />
                     <PlayBadge />
                     {duration ? (
                       <span className="absolute top-2 right-2 rounded bg-[rgba(26,29,27,0.8)] px-1.5 py-0.5 text-xs font-medium text-white">
@@ -179,7 +120,26 @@ export function GalleryGrid({ items }: { items: PublicGalleryItem[] }) {
         </div>
       )}
 
-      {lightbox ? <Lightbox item={lightbox} onClose={() => setLightbox(null)} /> : null}
+      {lightbox ? (
+        <Lightbox label={lightbox.assetType === "VIDEO" ? "Video player" : "Image preview"} onClose={() => setLightbox(null)}>
+          {lightbox.assetType === "VIDEO" ? (
+            <VideoEmbed
+              url={lightbox.mediaUrl}
+              title={lightbox.altText ?? lightbox.caption ?? "Expedition video"}
+              autoplay
+              className="rounded-xl shadow-2xl"
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={lightbox.mediaUrl}
+              alt={lightbox.altText ?? lightbox.caption ?? "Expedition gallery image"}
+              className="max-h-[80vh] w-auto rounded-xl object-contain shadow-2xl"
+            />
+          )}
+          {lightbox.caption ? <p className="max-w-2xl text-center text-sm text-white/80">{lightbox.caption}</p> : null}
+        </Lightbox>
+      ) : null}
     </>
   )
 }

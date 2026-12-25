@@ -1,5 +1,6 @@
 "use client"
 
+import { VideoThumbnail } from "@/components/video-embed"
 import { formatDuration } from "@/lib/media-format"
 
 function PlayMark({ className = "h-5 w-5" }: { className?: string }) {
@@ -32,7 +33,7 @@ export function MediaThumb({
 
   return (
     <div className="relative h-full w-full bg-[#1a1d1b]">
-      <video src={url} preload="metadata" muted playsInline className={className} aria-label={alt} />
+      <VideoThumbnail url={url} alt={alt} className={className} />
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[rgba(26,29,27,0.35)]">
         <div className="grid h-10 w-10 place-items-center rounded-full bg-paper/90 shadow-md">
           <PlayMark />

@@ -22,19 +22,14 @@ import {
   type FieldErrors,
 } from "@/lib/expedition-draft"
 import { DomainError } from "@/lib/errors"
-import { IMAGE_MAX_BYTES, IMAGE_MAX_MB, VIDEO_MAX_BYTES, VIDEO_MAX_MB, isGalleryCategory } from "@/lib/media-format"
-import {
-  imageKindFromBytes,
-  imageMime,
-  publicUploadPath,
-  readMp4DurationSeconds,
-  streamUploadToDisk,
-  uploadDir,
-  videoKindFromBytes,
-  videoMime,
-} from "@/lib/media-file"
+import { deleteBlob, isBlobUrl, uploadTarget, verifyUploadedBlob } from "@/lib/media-blob"
+import { EXPEDITION_IMAGE_MAX_BYTES, IMAGE_MAX_BYTES, IMAGE_MAX_MB, isGalleryCategory, type UploadTarget } from "@/lib/media-format"
+import { publicUploadPath, uploadDir } from "@/lib/media-file"
+import { imageKindFromBytes, imageMime } from "@/lib/media-sniff"
 import { requireOpsStaff } from "@/lib/ops-auth"
 import { StaffPermission, requireStaff } from "@/lib/staff"
+import { VIDEO_PROVIDER_LABEL, VIDEO_PROVIDER_MIME, parseVideoLink } from "@/lib/video-link"
+import { lookupVideo } from "@/lib/video-lookup"
 
 export type CmsFormState = { message: string; ok: boolean }
 
@@ -279,7 +274,7 @@ export async function uploadOpsImage(formData: FormData): Promise<{ ok: true; ur
 
   const file = formData.get("file")
   if (!(file instanceof File)) return { ok: false, message: "Choose an image file." }
-  if (file.size <= 0 || file.size > 4 * 1024 * 1024) return { ok: false, message: "Images must be under 4 MB." }
+  if (file.size <= 0 || file.size > EXPEDITION_IMAGE_MAX_BYTES) return { ok: false, message: "Images must be under 4 MB." }
   const bytes = new Uint8Array(await file.arrayBuffer())
   const kind = imageKindFromBytes(bytes)
   if (!kind) return { ok: false, message: "Upload a JPEG, PNG, or WebP image." }
@@ -293,6 +288,25 @@ export async function uploadOpsImage(formData: FormData): Promise<{ ok: true; ur
     return { ok: false, message: "The image could not be written to disk." }
   }
   return { ok: true, url: `${folder.urlPrefix}/${filename}` }
+}
+
+/** Accept an expedition image the browser has already sent to Vercel Blob. */
+export async function finishExpeditionImageAction(pathname: string): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+  const actor = await requireOpsStaff()
+  try {
+    await requireStaff(actor.id, StaffPermission.catalogWrite)
+  } catch (error) {
+    if (isRedirect(error)) throw error
+    return { ok: false, message: "This desk role cannot upload images." }
+  }
+  if (typeof pathname !== "string" || !pathname.startsWith("expeditions/")) return { ok: false, message: "The upload path was not recognised." }
+  try {
+    const blob = await verifyUploadedBlob(pathname)
+    return "error" in blob ? { ok: false, message: blob.error } : { ok: true, url: blob.url }
+  } catch (error) {
+    console.error("[media] expedition image check failed", error instanceof Error ? error.message : String(error))
+    return { ok: false, message: "The uploaded image could not be checked. Try again." }
+  }
 }
 
 function toExpeditionInput(draft: ExpeditionDraft, status: "DRAFT" | "PUBLISHED") {
@@ -390,6 +404,49 @@ export type MediaUploadResult =
     }
   | { ok: false; message: string }
 
+/** Tells the upload form whether to send files to Vercel Blob or to this server's disk. */
+export async function getUploadTargetAction(): Promise<UploadTarget> {
+  await requireOpsStaff()
+  return uploadTarget()
+}
+
+/** Record a library file the browser has already sent to Vercel Blob. */
+export async function finishMediaUploadAction(pathname: string, originalName: string): Promise<MediaUploadResult> {
+  const actor = await requireOpsStaff()
+  try {
+    await requireStaff(actor.id, StaffPermission.catalogWrite)
+  } catch (error) {
+    if (isRedirect(error)) throw error
+    return { ok: false, message: "This desk role cannot upload media." }
+  }
+  if (typeof pathname !== "string" || !pathname.startsWith("media/")) return { ok: false, message: "The upload path was not recognised." }
+
+  try {
+    // Checked first: a failed verification or insert deletes the blob, which must never hit a recorded asset.
+    const recorded = await getPrisma().mediaAsset.count({ where: { filename: pathname.split("/").pop() ?? "" } })
+    if (recorded > 0) return { ok: false, message: "This upload is already in the library." }
+
+    const blob = await verifyUploadedBlob(pathname)
+    if ("error" in blob) return { ok: false, message: blob.error }
+    return await recordMediaAsset(
+      actor.id,
+      {
+        filename: blob.filename,
+        originalName: String(originalName ?? "").slice(0, 255) || blob.filename,
+        url: blob.url,
+        mimeType: blob.mimeType,
+        sizeBytes: blob.sizeBytes,
+        assetType: "IMAGE",
+        durationSeconds: null,
+      },
+      () => deleteBlob(blob.url),
+    )
+  } catch (error) {
+    console.error("[media] upload check failed", error instanceof Error ? error.message : String(error))
+    return { ok: false, message: "The uploaded file could not be checked. Try again." }
+  }
+}
+
 export async function uploadMediaAction(formData: FormData): Promise<MediaUploadResult> {
   const actor = await requireOpsStaff()
   try {
@@ -402,89 +459,102 @@ export async function uploadMediaAction(formData: FormData): Promise<MediaUpload
   const file = formData.get("file")
   if (!(file instanceof File)) return { ok: false, message: "Choose a file to upload." }
   if (file.size <= 0) return { ok: false, message: "The file is empty." }
-  if (file.size > VIDEO_MAX_BYTES) {
-    return { ok: false, message: `Files must be under ${VIDEO_MAX_MB} MB. Compress expedition video before upload.` }
-  }
+  if (file.size > IMAGE_MAX_BYTES) return { ok: false, message: `Images must be under ${IMAGE_MAX_MB} MB.` }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const kind = imageKindFromBytes(bytes)
+  if (!kind) return { ok: false, message: "Upload a JPEG, PNG, or WebP image. Add videos as a YouTube or Google Drive link." }
 
-  const reader = file.stream().getReader()
-  const first = await reader.read()
-  const head = first.value ?? new Uint8Array()
-  const imgKind = imageKindFromBytes(head)
-  const vidKind = imgKind ? null : videoKindFromBytes(head, file.name)
-
-  if (imgKind && file.size > IMAGE_MAX_BYTES) {
-    await reader.cancel()
-    return { ok: false, message: `Images must be under ${IMAGE_MAX_MB} MB.` }
-  }
-  if (!imgKind && !vidKind) {
-    await reader.cancel()
-    return { ok: false, message: "Upload a JPEG, PNG, WebP image or an MP4/WebM video." }
-  }
-
-  const isVideo = Boolean(vidKind)
-  const ext = imgKind ? (imgKind === "jpg" ? "jpg" : imgKind) : vidKind!
-  const safeName = `${randomBytes(16).toString("hex")}.${ext}`
-  const folder = uploadDir(isVideo ? "videos" : "media")
-  const destPath = path.join(/*turbopackIgnore: true*/ folder.abs, safeName)
-  const url = `${folder.urlPrefix}/${safeName}`
-  const mimeType = imgKind ? imageMime(imgKind) : videoMime(vidKind!)
-  const assetType: "IMAGE" | "VIDEO" = isVideo ? "VIDEO" : "IMAGE"
-
-  let prefix: Uint8Array
+  const filename = `${randomBytes(16).toString("hex")}.${kind}`
+  const folder = uploadDir("media")
+  const destPath = path.join(/*turbopackIgnore: true*/ folder.abs, filename)
   try {
-    prefix = await streamUploadToDisk(destPath, head, reader)
+    await mkdir(folder.abs, { recursive: true })
+    await writeFile(destPath, bytes)
   } catch (error) {
     console.error("[media] write failed", error instanceof Error ? error.message : String(error))
     return { ok: false, message: "The file could not be written to disk." }
   }
+  return recordMediaAsset(
+    actor.id,
+    {
+      filename,
+      originalName: file.name.slice(0, 255),
+      url: `${folder.urlPrefix}/${filename}`,
+      mimeType: imageMime(kind),
+      sizeBytes: file.size,
+      assetType: "IMAGE",
+      durationSeconds: null,
+    },
+    () => unlink(destPath),
+  )
+}
 
-  const durationSeconds = isVideo && vidKind === "mp4" ? readMp4DurationSeconds(prefix) : null
-  const prisma = getPrisma()
+/** Add a YouTube or Google Drive video to the library. Stores a link only; no video file is copied. */
+export async function addVideoLinkAction(link: string, title: string): Promise<MediaUploadResult & { notice?: string }> {
+  const actor = await requireOpsStaff()
   try {
-    const row = await prisma.$transaction(async (tx) => {
-      const asset = await tx.mediaAsset.create({
-        data: {
-          assetType: isVideo ? "VIDEO" : "IMAGE",
-          filename: safeName,
-          originalName: file.name.slice(0, 255),
-          url,
-          mimeType,
-          sizeBytes: file.size,
-          durationSeconds,
-          uploadedByStaffId: actor.id,
-        },
-      })
+    await requireStaff(actor.id, StaffPermission.catalogWrite)
+  } catch (error) {
+    if (isRedirect(error)) throw error
+    return { ok: false, message: "This desk role cannot add media." }
+  }
+  const video = parseVideoLink(String(link ?? ""))
+  if (!video) return { ok: false, message: "Paste a link to one YouTube video or one Google Drive video file." }
+
+  const label = VIDEO_PROVIDER_LABEL[video.provider]
+  const filename = `${video.provider}:${video.id}`
+  try {
+    const existing = await getPrisma().mediaAsset.findFirst({ where: { filename }, select: { originalName: true } })
+    if (existing) return { ok: false, message: `This video is already in the library as “${existing.originalName}”.` }
+  } catch {
+    return { ok: false, message: "The library could not be reached. Try again." }
+  }
+
+  const lookup = await lookupVideo(video)
+  if (lookup.status === "rejected") return { ok: false, message: lookup.message }
+  const found = lookup.status === "ok" ? lookup.title : null
+  const saved = await recordMediaAsset(actor.id, {
+    filename,
+    originalName: (String(title ?? "").trim() || found?.trim() || `${label} video`).slice(0, 255),
+    url: video.embedUrl,
+    mimeType: VIDEO_PROVIDER_MIME[video.provider],
+    sizeBytes: 0,
+    assetType: "VIDEO",
+    durationSeconds: null,
+  })
+  return saved.ok && lookup.status === "unverified"
+    ? { ...saved, notice: `${label} could not be checked just now. Play the video below to confirm it works.` }
+    : saved
+}
+
+type NewMediaAsset = Omit<Extract<MediaUploadResult, { ok: true }>, "ok" | "id">
+
+async function recordMediaAsset(staffId: string, data: NewMediaAsset, removeFile?: () => Promise<void>): Promise<MediaUploadResult> {
+  const { filename, url, mimeType, sizeBytes, assetType, durationSeconds } = data
+  try {
+    const row = await getPrisma().$transaction(async (tx) => {
+      const asset = await tx.mediaAsset.create({ data: { ...data, uploadedByStaffId: staffId } })
       await writeAudit(tx, {
-        actorStaffId: actor.id,
+        actorStaffId: staffId,
         action: AuditAction.MEDIA_UPLOADED,
         entityType: "MediaAsset",
         entityId: asset.id,
-        reason: isVideo ? "Staff uploaded a video" : "Staff uploaded an image",
-        after: { filename: safeName, url, mimeType, sizeBytes: file.size, assetType, durationSeconds },
+        reason: assetType === "VIDEO" ? "Staff added a video link" : "Staff uploaded an image",
+        after: { filename, url, mimeType, sizeBytes, assetType, durationSeconds },
       })
       return asset
     })
     revalidatePath("/ops/media")
     revalidatePath("/ops/hero-slides")
     revalidatePath("/ops/galleries")
-    return {
-      ok: true,
-      id: row.id,
-      url,
-      filename: safeName,
-      originalName: file.name.slice(0, 255),
-      mimeType,
-      sizeBytes: file.size,
-      assetType,
-      durationSeconds,
-    }
+    return { ok: true, id: row.id, ...data }
   } catch {
     try {
-      await unlink(destPath)
+      await removeFile?.()
     } catch {
       /* best effort */
     }
-    return { ok: false, message: "The file was saved but the database record could not be created." }
+    return { ok: false, message: "The library record could not be saved. Try again." }
   }
 }
 
@@ -502,7 +572,7 @@ export async function deleteMediaAction(id: string): Promise<{ ok: boolean; mess
     const asset = await prisma.mediaAsset.findUnique({ where: { id } })
     if (!asset) return { ok: false, message: "Asset not found." }
     const [usedBySlide, usedByGallery, usedByPost] = await Promise.all([
-      prisma.heroSlide.count({ where: { mediaAssetId: id } }),
+      prisma.heroSlide.count({ where: { OR: [{ mediaAssetId: id }, { imageUrl: asset.url }, { videoUrl: asset.url }] } }),
       prisma.galleryItem.count({ where: { mediaAssetId: id } }),
       prisma.blogPost.count({ where: { OR: [{ featuredMediaId: id }, { featuredImageUrl: asset.url }] } }),
     ])
@@ -520,6 +590,14 @@ export async function deleteMediaAction(id: string): Promise<{ ok: boolean; mess
         after: { filename: asset.filename, url: asset.url },
       })
     })
+    // Video links match neither branch: there is no file of ours to remove.
+    if (isBlobUrl(asset.url)) {
+      try {
+        await deleteBlob(asset.url)
+      } catch (error) {
+        console.error("[media] blob delete failed", asset.url, error instanceof Error ? error.message : String(error))
+      }
+    }
     const filePath = publicUploadPath(asset.url)
     if (filePath) {
       try {
@@ -557,32 +635,6 @@ export async function updateMediaAltAction(id: string, altText: string): Promise
   }
 }
 
-export async function updateMediaDurationAction(id: string, durationSeconds: number): Promise<{ ok: boolean; message: string; durationSeconds?: number }> {
-  if (!id || typeof id !== "string" || id.length > 64) return { ok: false, message: "Invalid asset ID." }
-  const seconds = Math.round(Number(durationSeconds))
-  if (!Number.isFinite(seconds) || seconds < 1 || seconds > 60 * 60 * 6) {
-    return { ok: false, message: "Duration must be between 1 second and 6 hours." }
-  }
-  const actor = await requireOpsStaff()
-  try {
-    await requireStaff(actor.id, StaffPermission.catalogWrite)
-  } catch (error) {
-    if (isRedirect(error)) throw error
-    return { ok: false, message: "This desk role cannot edit media." }
-  }
-  const prisma = getPrisma()
-  try {
-    const asset = await prisma.mediaAsset.findUnique({ where: { id }, select: { assetType: true } })
-    if (!asset) return { ok: false, message: "Asset not found." }
-    if (asset.assetType !== "VIDEO") return { ok: false, message: "Duration applies to videos only." }
-    await prisma.mediaAsset.update({ where: { id }, data: { durationSeconds: seconds } })
-    revalidatePath("/ops/media")
-    return { ok: true, message: "Duration saved.", durationSeconds: seconds }
-  } catch {
-    return { ok: false, message: "The duration could not be saved." }
-  }
-}
-
 // ─── Hero slides ──────────────────────────────────────────────────────────────
 
 export type HeroSlideInput = {
@@ -597,7 +649,7 @@ export type HeroSlideInput = {
   /** Background image URL — used as poster when videoUrl is also set. */
   imageUrl: string
   imageAlt: string
-  /** Optional background video URL from the media library. Empty string = no video. */
+  /** Optional YouTube or Drive embed URL from the media library. Empty string = no video. */
   videoUrl: string
   mediaAssetId: string
   active: boolean
@@ -616,7 +668,7 @@ function validateSlideInput(input: HeroSlideInput): string | null {
   if (input.secondaryHref && input.secondaryHref.length > 500) return "Secondary link is too long."
   if (!input.imageUrl.trim() || input.imageUrl.length > 500) return "Image URL is required (used as poster for video slides)."
   if (!input.imageAlt.trim() || input.imageAlt.length > 240) return "Image alt text is required."
-  if (input.videoUrl && input.videoUrl.length > 500) return "Video URL is too long."
+  if (input.videoUrl.trim() && !parseVideoLink(input.videoUrl)) return "The background video must be a YouTube or Google Drive video from the library."
   const href = input.primaryHref.trim()
   if (!href.startsWith("/") && !href.startsWith("https://")) return "Primary link must start with / or https://."
   return null
@@ -642,7 +694,7 @@ export async function saveHeroSlideAction(input: HeroSlideInput): Promise<HeroSl
     secondaryHref: input.secondaryHref.trim() || null,
     imageUrl: input.imageUrl.trim(),
     imageAlt: input.imageAlt.trim(),
-    videoUrl: input.videoUrl.trim() || null,
+    videoUrl: parseVideoLink(input.videoUrl)?.embedUrl ?? null,
     mediaAssetId: input.mediaAssetId.trim() || null,
     active: Boolean(input.active),
     sortOrder: Number.isFinite(input.sortOrder) ? input.sortOrder : 0,

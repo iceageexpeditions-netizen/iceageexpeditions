@@ -3,6 +3,8 @@
 import { useId, useRef, useState, useTransition } from "react"
 import { deleteHeroSlideAction, reorderHeroSlidesAction, saveHeroSlideAction, type HeroSlideInput } from "@/app/(ops)/ops/cms-actions"
 import { MediaPickerModal } from "@/components/ops/media-picker-modal"
+import { VideoThumbnail } from "@/components/video-embed"
+import { parseVideoLink } from "@/lib/video-link"
 import type { CmsHeroSlide } from "@/lib/hero-slides"
 import type { MediaAssetRow } from "@/lib/media-assets"
 
@@ -138,12 +140,12 @@ function MediaFields({
 
       <div className="space-y-2">
         <p className="text-sm font-semibold text-ink">
-          Background video <span className="font-normal text-muted">(optional — muted autoplay loop)</span>
+          Background video <span className="font-normal text-muted">(optional)</span>
         </p>
         <div className="flex items-start gap-3">
           {videoValue ? (
             <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded border border-line bg-[#1a1d1b]">
-              <video src={videoValue} preload="metadata" muted playsInline className="h-full w-full object-cover" />
+              <VideoThumbnail url={videoValue} alt="" />
               <VideoPlayIcon />
             </div>
           ) : (
@@ -169,6 +171,13 @@ function MediaFields({
             ) : null}
           </div>
         </div>
+        {videoValue ? (
+          <p className="text-xs text-muted">
+            {parseVideoLink(videoValue)?.provider === "youtube"
+              ? "Loops muted behind the slide on larger screens. Everyone also gets a “Watch video” button."
+              : "Google Drive videos cannot play as a background. The slide shows the image with a “Watch video” button."}
+          </p>
+        ) : null}
       </div>
     </div>
   )
@@ -423,7 +432,7 @@ function SlideEditor({
           description={
             picker === "image"
               ? "This still is required. It is the poster if the slide also has a video, and the fallback on phones or slow connections."
-              : "The video loops muted behind the title. The poster image stays required."
+              : "YouTube videos loop muted behind the slide. Google Drive videos open from a “Watch video” button. The image stays required."
           }
           confirmLabel="Use this asset"
           onClose={() => setPicker(null)}

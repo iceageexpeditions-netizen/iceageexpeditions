@@ -36,6 +36,11 @@ export default function PrivacyPage() {
           . The blog comment form uses the same check.
         </p>
         <p>
+          Videos on the homepage and gallery are hosted by YouTube or Google Drive. Google receives your network
+          address and browser details when a video or its preview image loads, and may set cookies, under the same
+          Google Privacy Policy.
+        </p>
+        <p>
           Blog comments store the name, email address, and comment you submit, plus a one-way hash of your network
           address used only to slow down spam. Your name and comment appear on the article after the team approves
           them. Your email is never published; staff may use it to reply privately.

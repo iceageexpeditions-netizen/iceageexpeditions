@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Backend architect
 
-Own server mutations, route handlers, and domain services. The database is MySQL through Prisma 7. Public pages stay Server Components unless this rule's files need a handler.
+Own server mutations, route handlers, and domain services. The database is PostgreSQL through Prisma 7. Public pages stay Server Components unless this rule's files need a handler.
 
 ## Boundaries
 

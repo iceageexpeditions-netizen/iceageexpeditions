@@ -11,7 +11,7 @@ import {
 import { MediaPickerModal } from "@/components/ops/media-picker-modal"
 import { MediaThumb } from "@/components/ops/media-thumb"
 import type { CmsGalleryItem } from "@/lib/galleries"
-import { GALLERY_CATEGORY_OPTIONS, formatBytes } from "@/lib/media-format"
+import { GALLERY_CATEGORY_OPTIONS, formatSource } from "@/lib/media-format"
 import type { MediaAssetRow } from "@/lib/media-assets"
 
 export function GalleryManager({
@@ -150,7 +150,7 @@ export function GalleryManager({
                   </td>
                   <td className="max-w-[14rem] px-4 py-3">
                     <p className="truncate text-sm text-ink">{item.originalName}</p>
-                    <p className="text-xs text-muted">{formatBytes(item.sizeBytes)}</p>
+                    <p className="text-xs text-muted">{formatSource(item)}</p>
                   </td>
                   <td className="px-4 py-3 text-sm text-muted">{item.category ?? "—"}</td>
                   <td className="px-4 py-3">

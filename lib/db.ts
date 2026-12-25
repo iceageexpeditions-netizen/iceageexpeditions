@@ -1,6 +1,7 @@
-import { PrismaMariaDb } from "@prisma/adapter-mariadb"
+import { PrismaPg } from "@prisma/adapter-pg"
 import { Prisma, PrismaClient } from "@/app/generated/prisma/client"
 import { DomainError } from "@/lib/errors"
+import { postgresPoolOptions } from "@/lib/db-config"
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 
@@ -17,7 +18,9 @@ export async function runSerializable<T>(
   work: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   const prisma = getPrisma()
-  const attempts = 3
+  // Postgres aborts the loser of a write conflict instead of queueing it, so bookings that arrive
+  // together need several tries, spread out by a random delay.
+  const attempts = 8
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
@@ -30,6 +33,7 @@ export async function runSerializable<T>(
       if (error instanceof DomainError || attempt === attempts || !isRetryableTransaction(error)) {
         throw error
       }
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 40 * attempt))
     }
   }
 
@@ -46,23 +50,7 @@ function createPrismaClient(): PrismaClient {
     throw new Error("DATABASE_URL is not set")
   }
 
-  const url = new URL(connectionString)
-  const database = decodeURIComponent(url.pathname.replace(/^\//, ""))
-  if (!url.hostname || !database) {
-    throw new Error("DATABASE_URL must include a host and database name")
-  }
-
-  const adapter = new PrismaMariaDb({
-    host: url.hostname,
-    port: url.port ? Number(url.port) : 3306,
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database,
-    connectionLimit: 5,
-    connectTimeout: 2_000,
-    acquireTimeout: 2_000,
-  })
-
+  const adapter = new PrismaPg(postgresPoolOptions(connectionString))
   return new PrismaClient({ adapter })
 }
 

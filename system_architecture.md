@@ -14,7 +14,7 @@ Public pages live in `app/(marketing)` and read published expeditions through `l
 
 - One deployable Next.js application. Marketing, booking, and ops share a process and a database, separated by route groups and authorization.
 - Server Components render public data. Mutations run in Server Actions or Route Handlers.
-- MySQL is the source of truth for inventory and bookings. `lib/inventory.ts` reserves units with a conditional `updateMany` inside a serializable transaction. The browser is never authoritative for price or remaining capacity.
+- PostgreSQL is the source of truth for inventory and bookings. `lib/inventory.ts` reserves units with a conditional `updateMany` inside a serializable transaction. The browser is never authoritative for price or remaining capacity.
 - Prisma 7 is the only application query API. Generated client output is `app/generated/prisma`.
 - Read Next.js 16 docs in `node_modules/next/dist/docs/` before using framework APIs that may have changed.
 - Fail closed: missing auth, missing price, or missing capacity means the departure is not bookable.
@@ -34,7 +34,7 @@ Next.js 16 (App Router, React 19)
         Prisma 7 client
             │
             ▼
-          MySQL
+          PostgreSQL
             ▲
             │ webhooks (later)
      Payment provider
@@ -44,7 +44,7 @@ External systems, all planned rather than installed:
 
 | System | Role | When |
 | --- | --- | --- |
-| MySQL | Expeditions, departures, bookings, enquiries | Phase 2 |
+| PostgreSQL | Expeditions, departures, bookings, enquiries | Phase 2 |
 | Payment provider | INR deposit and balance, signed webhooks | Phase 7 |
 | Transactional email or SMS | Guest and ops notifications | Phase 7 |
 | Object storage / `public` or remote images | Route photography | Phase 1–2 |
@@ -187,8 +187,8 @@ Used when nothing is open: contact, preferred month, vehicle class, party size, 
 
 | Environment | App | Database | Migrations |
 | --- | --- | --- | --- |
-| Local | `npm run dev` | MySQL from `.env` | `prisma migrate dev` |
-| Production | `npm run build` / `npm start` (or the host’s Next adapter) | Managed MySQL | `prisma migrate deploy` |
+| Local | `npm run dev` | PostgreSQL from `.env` | `prisma migrate dev` |
+| Production | `npm run build` / `npm start` (or the host’s Next adapter) | Managed PostgreSQL | `prisma migrate deploy` |
 
 Generate the Prisma client in the build step before `next build`. Do not point local migrate commands at the production URL.
 
@@ -201,7 +201,7 @@ Log booking and departure ids, status transitions, and error codes (`DEPARTURE_F
 | ID | Decision | Why |
 | --- | --- | --- |
 | ADR-1 | Modular monolith on Next.js | One team, one booking database, shared UI |
-| ADR-2 | MySQL + Prisma 7 | Already selected in `schema.prisma` and `package.json` |
+| ADR-2 | PostgreSQL + Prisma 7 | Already selected in `schema.prisma` and `package.json` |
 | ADR-3 | Integer paise | Avoid binary float errors on deposits |
 | ADR-4 | Capacity in the same transaction as the booking insert | Prevent oversell of small Himalayan groups |
 | ADR-5 | Payments deferred | Inventory honesty ships before a provider is chosen |
@@ -209,4 +209,4 @@ Log booking and departure ids, status transitions, and error codes (`DEPARTURE_F
 
 ## 13. What not to build yet
 
-A separate inventory microservice, a GraphQL gateway, or a client-side global store for catalog data would split a transaction that needs to stay in MySQL. Add them only if a measured bottleneck appears after launch.
+A separate inventory microservice, a GraphQL gateway, or a client-side global store for catalog data would split a transaction that needs to stay in PostgreSQL. Add them only if a measured bottleneck appears after launch.

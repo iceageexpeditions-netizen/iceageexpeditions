@@ -58,7 +58,7 @@ export type OpsPostList = {
 export async function loadOpsBlogPosts(input: { filter: OpsPostFilter; q: string; page: number }): Promise<OpsPostList | "offline"> {
   const now = new Date()
   const q = input.q.trim().slice(0, 100)
-  const search: Prisma.BlogPostWhereInput = q ? { OR: [{ title: { contains: q } }, { slug: { contains: q } }] } : {}
+  const search: Prisma.BlogPostWhereInput = q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }] } : {}
   const where: Prisma.BlogPostWhereInput = { AND: [stateWhere(input.filter, now), search] }
   try {
     const prisma = getPrisma()
@@ -236,7 +236,7 @@ const LINK_PATTERN = /(https?:\/\/|www\.)\S+/gi
 export async function loadCommentQueue(input: { filter: CommentFilter; q: string; page: number }): Promise<ModerationQueue | "offline"> {
   const q = input.q.trim().slice(0, 100)
   const search: Prisma.BlogCommentWhereInput = q
-    ? { OR: [{ authorName: { contains: q } }, { authorEmail: { contains: q } }, { body: { contains: q } }, { post: { title: { contains: q } } }] }
+    ? { OR: [{ authorName: { contains: q, mode: "insensitive" } }, { authorEmail: { contains: q, mode: "insensitive" } }, { body: { contains: q, mode: "insensitive" } }, { post: { title: { contains: q, mode: "insensitive" } } }] }
     : {}
   const where: Prisma.BlogCommentWhereInput = {
     AND: [input.filter === "all" ? {} : { status: FILTER_STATUS[input.filter] }, search],
